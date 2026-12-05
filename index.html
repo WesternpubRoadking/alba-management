@@ -73,8 +73,9 @@
     const todayToDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
     const validTime=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t);
     // 저장 키는 v1과 동일하게 유지하여 기존 알바와 근무 기록을 그대로 불러옵니다.
+    const holidayRate=e=>Number.isSafeInteger(Number(e.holidayRate))&&Number(e.holidayRate)>0&&Number(e.holidayRate)<=10000000?Number(e.holidayRate):10320;
     const normalizeShift=s=>({id:String(s.id||uid()),date:s.date,start:s.start,end:s.end,paid:s.paid===true,paidAt:s.paid===true&&typeof s.paidAt==='string'?s.paidAt:null,paidRate:s.paid===true&&Number.isFinite(Number(s.paidRate))&&Number(s.paidRate)>0?Number(s.paidRate):null});
-    function read(){try {const data=JSON.parse(localStorage.getItem(KEY));if(data&&Array.isArray(data.employees))return {employees:data.employees.filter(e=>e&&typeof e.name==='string'&&Array.isArray(e.shifts)).map(e=>({id:String(e.id||uid()),name:e.name.slice(0,60),rate:Number.isFinite(Number(e.rate))&&Number(e.rate)>0?Number(e.rate):11000,rates:e.rates||{},shifts:e.shifts.filter(s=>s&&isValidDate(s.date)&&validTime(s.start)&&validTime(s.end)).map(normalizeShift)})),selected:data.selected||null};}catch(err){console.warn('저장된 데이터를 불러오지 못했습니다.',err)}return {employees:[],selected:null}}
+    function read(){try {const data=JSON.parse(localStorage.getItem(KEY));if(data&&Array.isArray(data.employees))return {employees:data.employees.filter(e=>e&&typeof e.name==='string'&&Array.isArray(e.shifts)).map(e=>({id:String(e.id||uid()),name:e.name.slice(0,60),rate:Number.isFinite(Number(e.rate))&&Number(e.rate)>0?Number(e.rate):11000,holidayRate:holidayRate(e),rates:e.rates||{},shifts:e.shifts.filter(s=>s&&isValidDate(s.date)&&validTime(s.start)&&validTime(s.end)).map(normalizeShift)})),selected:data.selected||null};}catch(err){console.warn('저장된 데이터를 불러오지 못했습니다.',err)}return {employees:[],selected:null}}
     let state=read();
     let currentSheet=null;let editingShift=null;let toastTimer;
     const employee=()=>state.employees.find(e=>e.id===state.selected)||null;
@@ -85,7 +86,7 @@
     const rateFor=(e,s)=>s.paid&&s.paidRate?s.paidRate:(Number(e.rates?.[dow(s.date)])||e.rate);
     const wageFor=(e,s)=>Math.round(minutes(s)*rateFor(e,s)/60);
     const week=d=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()-((x.getDay()+6)%7));return todayToDate(x)};
-    function weekly(e){const groups={};for(const s of e.shifts){const k=week(s.date);(groups[k]??=[]).push(s)}return Object.entries(groups).sort().map(([date,shifts])=>{const mins=shifts.reduce((a,s)=>a+minutes(s),0);const allowance=mins>=900?Math.round(mins/60/40*8*10320):0;return {date,mins,allowance,pending:shifts.some(s=>!s.paid)}})}
+    function weekly(e){const groups={};for(const s of e.shifts){const k=week(s.date);(groups[k]??=[]).push(s)}return Object.entries(groups).sort().map(([date,shifts])=>{const mins=shifts.reduce((a,s)=>a+minutes(s),0);const allowance=mins>=900?Math.round(mins/60/40*8*holidayRate(e)):0;return {date,mins,allowance,pending:shifts.some(s=>!s.paid)}})}
     function getSummary(e){const pending=e.shifts.filter(s=>!s.paid),paid=e.shifts.filter(s=>s.paid);const mins=pending.reduce((a,s)=>a+minutes(s),0);const allowance=weekly(e).filter(w=>w.pending).reduce((a,w)=>a+w.allowance,0);return {mins,allowance,wage:pending.reduce((a,s)=>a+wageFor(e,s),0)+allowance,pendingCount:pending.length,paidCount:paid.length,paidMins:paid.reduce((a,s)=>a+minutes(s),0)}}
     const recordWage=(s,e)=>won(wageFor(e,s));
     function markAsPaid(e,shifts){const when=new Date().toISOString();shifts.forEach(s=>{s.paidRate=rateFor(e,s);s.paid=true;s.paidAt=when})}
@@ -104,7 +105,7 @@
           <p class="eyebrow">STAFF PROFILE</p>
           <h2 class="employee-name">${escapeHtml(e.name)}</h2>
           <button type="button" class="rate-button" data-action="rate" aria-label="시급 수정"><span>시급 <b>${won(e.rate)}</b></span><span class="edit-icon">✎</span></button>
-        <button class="text-btn" data-action="weekdayRates">＋ 요일별 시급 탭 설정</button></section>
+        <button class="text-btn" data-action="weekdayRates">＋ 요일별 시급 탭 설정</button><button type="button" class="rate-button" data-action="holidayRate"><span>주휴수당 기준 시급 <b>${won(holidayRate(e))}</b></span><span class="edit-icon">✎</span></button></section>
         <section class="summary-grid" aria-label="근무 및 급여 요약">
           <div class="summary"><div class="label">총 근무 시간 · 미지급</div><div class="value">${timeText(s.mins)}</div></div>
           <div class="summary"><div class="label">총 급여 · 미지급</div><div class="value salary">${won(s.wage)}</div></div>
@@ -130,6 +131,8 @@
         box.innerHTML=header('알바 추가','등록한 알바는 상단에 개별 탭으로 표시됩니다.')+`<form id="employeeForm"><label class="field"><span>알바 이름</span><input class="input" name="name" maxlength="40" placeholder="이름 또는 별명 입력" autocomplete="off" required autofocus /></label><div class="warning" id="formError"></div><button class="primary-wide" type="submit">알바 등록하기</button></form>`;
       } else if(currentSheet==='rate'&&e){
         box.innerHTML=header('시급 수정',`<b>${escapeHtml(e.name)}</b>님의 시급을 변경하면 모든 근무 기록에 새로운 시급이 적용됩니다.`)+`<form id="rateForm"><label class="field"><span>시급 (원)</span><input class="input" type="number" inputmode="numeric" name="rate" min="1" max="10000000" step="1" value="${e.rate}" required autofocus /></label><div class="warning" id="formError"></div><button class="primary-wide" type="submit">시급 저장</button></form>`;
+      } else if(currentSheet==='holidayRate'&&e){
+        box.innerHTML=header('주휴수당 기준 시급 수정',`<b>${escapeHtml(e.name)}</b>님의 미지급 주휴수당에 적용됩니다. 주간 15시간 이상: 총 근무시간 ÷ 40 × 8 × 기준 시급`)+`<form id="holidayRateForm"><label class="field"><span>주휴수당 기준 시급 (원)</span><input class="input" type="number" inputmode="numeric" name="rate" min="1" max="10000000" step="1" value="${holidayRate(e)}" required autofocus /></label><div class="warning" id="formError"></div><button class="primary-wide" type="submit">저장</button></form>`;
       } else if(currentSheet==='rename'&&e){
         box.innerHTML=header('이름 수정')+`<form id="renameForm"><label class="field"><span>알바 이름</span><input class="input" name="name" maxlength="40" value="${escapeHtml(e.name)}" required autofocus /></label><div class="warning" id="formError"></div><button class="primary-wide" type="submit">이름 저장</button></form>`;
       } else if(currentSheet==='edit'&&e){
@@ -156,7 +159,7 @@
         box.innerHTML=header('요일별 시급 설정','요일 탭을 추가하면 해당 출근 요일에 자동 적용됩니다. 빈 칸은 기본 시급을 사용합니다.')+`<form id="weekdayForm"><div class="rate-tabs">${[1,2,3,4,5,6,0].map(d=>`<button type="button" class="tiny-btn" data-day="${d}">${days[d]} ${e.rates?.[d]?'✓':'+'}</button>`).join('')}</div><div id="dayFields">${[1,2,3,4,5,6,0].filter(d=>e.rates?.[d]).map(d=>dayField(d,e)).join('')}</div><button class="primary-wide">저장</button></form>`;
       } else if(currentSheet==='statement'&&e){
         const sum=getSummary(e), rows=sortedShifts(e).filter(x=>!x.paid).reverse();
-        box.innerHTML=header('지급 명세서','미지급 근무 기준 · 주휴수당은 월~일 전체 기록 기준으로 계산합니다.')+`<h3>${escapeHtml(e.name)}</h3><div class="table-wrap"><table class="work-table"><thead><tr><th>날짜/요일</th><th>시작</th><th>종료</th><th>시간</th><th>급여</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${x.date}<br>${days[dow(x.date)]}</td><td>${x.start}</td><td>${x.end}${asMins(x.end)<asMins(x.start)?'<br>+1일':''}</td><td>${timeText(minutes(x))}</td><td>${recordWage(x,e)}</td></tr>`).join('')||'<tr><td colspan="5">미지급 기록 없음</td></tr>'}</tbody></table></div>${weekly(e).filter(w=>w.pending&&w.allowance).map(w=>`<div class="statement-total">${w.date} 주간 · ${timeText(w.mins)}<br>주휴수당 <b>${won(w.allowance)}</b></div>`).join('')}<div class="statement-total">총 근무 시간 ${timeText(sum.mins)}<br>기본 급여 ${won(sum.wage-sum.allowance)}<br>주휴수당 ${won(sum.allowance)}<br><strong>총 급여 ${won(sum.wage)}</strong></div>`;
+        box.innerHTML=header('지급 명세서','미지급 근무 기준 · 주휴수당은 월~일 전체 기록 기준으로 계산합니다.')+`<h3>${escapeHtml(e.name)}</h3><div class="table-wrap"><table class="work-table"><thead><tr><th>날짜/요일</th><th>시작</th><th>종료</th><th>시간</th><th>급여</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${x.date}<br>${days[dow(x.date)]}</td><td>${x.start}</td><td>${x.end}${asMins(x.end)<asMins(x.start)?'<br>+1일':''}</td><td>${timeText(minutes(x))}</td><td>${recordWage(x,e)}</td></tr>`).join('')||'<tr><td colspan="5">미지급 기록 없음</td></tr>'}</tbody></table></div>${weekly(e).filter(w=>w.pending&&w.allowance).map(w=>`<div class="statement-total">${w.date} 주간 · ${timeText(w.mins)}<br>주휴수당 <b>${won(w.allowance)}</b></div>`).join('')}<div class="statement-total">총 근무 시간 ${timeText(sum.mins)}<br>기본 급여 ${won(sum.wage-sum.allowance)}<br>주휴수당 기준 시급 ${won(holidayRate(e))}<br>주휴수당 ${won(sum.allowance)}<br><strong>총 급여 ${won(sum.wage)}</strong></div>`;
       } else if(currentSheet==='backup'){
         box.innerHTML=header('데이터 백업 · 복원','근무 기록은 현재 브라우저에 저장됩니다. 휴대전화 변경이나 브라우저 데이터 삭제에 대비해 JSON 파일로 백업하세요.')+`<button type="button" class="primary-wide" data-action="export">↓ 전체 데이터 백업</button><div class="divider"></div><label class="field"><span>백업 파일 불러오기 (JSON)</span><input class="input" type="file" id="importFile" accept=".json,application/json" /></label><p class="subtle">※ 복원 시 현재 등록된 모든 알바와 근무 기록이 백업 내용으로 교체됩니다.</p><button class="gray-wide" type="button" data-action="import">백업 파일 복원</button>`;
       }
@@ -195,7 +198,7 @@
       if(a==='cancelEditing'){editingShift=null;renderSheet();return}
       if(a==='fromCheckEdit'){editingShift=null;currentSheet='edit';renderSheet();return}
       if(a==='export'){
-        const blob=new Blob([JSON.stringify({app:'알바 관리',version:2,exportedAt:new Date().toISOString(),...state},null,2)],{type:'application/json;charset=utf-8'});
+        const blob=new Blob([JSON.stringify({app:'알바 관리',version:4,exportedAt:new Date().toISOString(),...state},null,2)],{type:'application/json;charset=utf-8'});
         const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=`알바관리_백업_${today()}.json`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);showToast('백업 파일을 저장했습니다.');return;
       }
       if(a==='import'){
@@ -204,7 +207,7 @@
           const input=JSON.parse(await file.text());if(!Array.isArray(input.employees))throw Error('올바른 알바 관리 백업 파일이 아닙니다.');
           const restored={employees:input.employees.map(e=>{
             if(!e||typeof e.name!=='string'||!e.name.trim()||!Array.isArray(e.shifts)||!Number.isFinite(Number(e.rate))||Number(e.rate)<=0)throw Error('직원 데이터 형식이 올바르지 않습니다.');
-            return{id:String(e.id||uid()),name:e.name.trim().slice(0,40),rate:Number(e.rate),rates:e.rates||{},shifts:e.shifts.map(s=>{if(!s||!isValidDate(s.date)||!validTime(s.start)||!validTime(s.end)||s.start===s.end)throw Error('근무 기록 데이터 형식이 올바르지 않습니다.');return normalizeShift(s)})}
+            return{id:String(e.id||uid()),name:e.name.trim().slice(0,40),rate:Number(e.rate),holidayRate:holidayRate(e),rates:e.rates||{},shifts:e.shifts.map(s=>{if(!s||!isValidDate(s.date)||!validTime(s.start)||!validTime(s.end)||s.start===s.end)throw Error('근무 기록 데이터 형식이 올바르지 않습니다.');return normalizeShift(s)})}
           }),selected:input.selected||null};
           if(!confirm(`알바 ${restored.employees.length}명의 백업을 불러올까요?\n현재 저장된 모든 데이터가 교체됩니다.`))return;
           state=restored;if(!state.employees.some(e=>e.id===state.selected))state.selected=state.employees[0]?.id||null;save();closeSheet();render();showToast('백업 데이터를 복원했습니다.');
@@ -215,9 +218,10 @@
       ev.preventDefault();const form=ev.target;const data=new FormData(form);const e=employee();
       if(form.id==='employeeForm'){
         const name=String(data.get('name')||'').trim();if(!name){setError('알바 이름을 입력해 주세요.');return}if(name.length>40){setError('이름은 40자 이내로 입력해 주세요.');return}
-        const newEmp={id:uid(),name,rate:11000,shifts:[]};state.employees.push(newEmp);state.selected=newEmp.id;save();closeSheet();render();$('#employeeTabs').scrollLeft=$('#employeeTabs').scrollWidth;showToast(`${name}님이 추가되었습니다.`);
+        const newEmp={id:uid(),name,rate:11000,holidayRate:10320,shifts:[]};state.employees.push(newEmp);state.selected=newEmp.id;save();closeSheet();render();$('#employeeTabs').scrollLeft=$('#employeeTabs').scrollWidth;showToast(`${name}님이 추가되었습니다.`);
       }else if(form.id==='renameForm'&&e){const name=String(data.get('name')||'').trim();if(!name){setError('이름을 입력해 주세요.');return}e.name=name.slice(0,40);save();closeSheet();render();showToast('이름을 변경했습니다.');
       }else if(form.id==='rateForm'&&e){const rate=Number(data.get('rate'));if(!Number.isSafeInteger(rate)||rate<1||rate>10000000){setError('시급을 1원 ~ 10,000,000원 사이 정수로 입력해 주세요.');return}e.rate=rate;save();closeSheet();render();showToast('시급이 변경되었습니다.');
+      }else if(form.id==='holidayRateForm'&&e){const rate=Number(data.get('rate'));if(!Number.isSafeInteger(rate)||rate<1||rate>10000000){setError('기준 시급을 1원 ~ 10,000,000원 사이 정수로 입력해 주세요.');return}e.holidayRate=rate;save();closeSheet();render();showToast('주휴수당 기준 시급이 변경되었습니다.');
       }else if(form.id==='weekdayForm'&&e){e.rates={};for(let d=0;d<7;d++){const v=Number(data.get('day'+d));if(v>0)e.rates[d]=v}save();closeSheet();render();
       }else if(form.id==='shiftForm'&&e){
         const date=String(data.get('date')||''),start=String(data.get('start')||''),end=String(data.get('end')||'');
