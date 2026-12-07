@@ -40,7 +40,7 @@
     @media(min-width:700px){.overlay{align-items:center;padding:24px}.sheet{border-radius:25px;max-height:90dvh}.app{border-left:1px solid #eceef5;border-right:1px solid #eceef5}}
     @media(max-width:350px){.top{padding-left:15px;padding-right:15px}.brand h1{font-size:24px}main{padding-left:15px;padding-right:15px}.sheet{padding-left:15px;padding-right:15px}.action{font-size:12px}.summary .value{font-size:20px}}
     @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
-   .table-wrap{overflow:visible!important;width:100%}.work-table{min-width:0!important;width:100%;table-layout:fixed;font-size:10px!important}.work-table th,.work-table td{padding:7px 2px!important;white-space:normal!important;overflow-wrap:anywhere;text-align:center}.work-table .paid-badge,.work-table .unpaid-badge{font-size:9px;padding:2px!important;white-space:normal}.rate-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}.rate-tabs button{flex:1;min-width:65px}.statement-total{padding:12px;background:#f1f5f9;border-radius:12px;margin:8px 0} @media(max-width:420px){#sheet{padding-left:10px!important;padding-right:10px!important}.work-table th,.work-table td{font-size:10px!important}} </style>
+   .table-wrap{overflow:visible!important;width:100%}.work-table{min-width:0!important;width:100%;table-layout:fixed;font-size:10px!important}.work-table th,.work-table td{padding:7px 2px!important;white-space:normal!important;overflow-wrap:anywhere;text-align:center}.work-table .paid-badge,.work-table .unpaid-badge{font-size:9px;padding:2px!important;white-space:normal}.rate-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0}.rate-tabs button{flex:1;min-width:65px}.statement-total{padding:12px;background:#f1f5f9;border-radius:12px;margin:8px 0} @media(max-width:420px){#sheet{padding-left:10px!important;padding-right:10px!important}.work-table th,.work-table td{font-size:10px!important}} .slip{background:white;color:#17212d;padding:10px 3px}.slip h2{text-align:center;font-size:20px;margin:10px 0 20px}.slip p{font-size:13px}.slip-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:10px}.slip-table td,.slip-table th{border:1px solid #aab3bf;padding:9px 2px;text-align:center;overflow-wrap:anywhere}.slip-table th,.slip-table tfoot{background:#e9edf3;font-weight:700}.slip-table tfoot td{font-weight:700}#slipImage img{width:100%;height:auto;display:block;margin-top:10px}</style>
 </head>
 <body>
   <div class="app">
@@ -159,10 +159,28 @@
         box.innerHTML=header('요일별 시급 설정','요일 탭을 추가하면 해당 출근 요일에 자동 적용됩니다. 빈 칸은 기본 시급을 사용합니다.')+`<form id="weekdayForm"><div class="rate-tabs">${[1,2,3,4,5,6,0].map(d=>`<button type="button" class="tiny-btn" data-day="${d}">${days[d]} ${e.rates?.[d]?'✓':'+'}</button>`).join('')}</div><div id="dayFields">${[1,2,3,4,5,6,0].filter(d=>e.rates?.[d]).map(d=>dayField(d,e)).join('')}</div><button class="primary-wide">저장</button></form>`;
       } else if(currentSheet==='statement'&&e){
         const sum=getSummary(e), rows=sortedShifts(e).filter(x=>!x.paid).reverse();
-        box.innerHTML=header('지급 명세서',sum.allowance>0?'미지급 근무 기준 · 주휴수당은 월~일 전체 기록 기준으로 계산합니다.':'미지급 근무 기준')+`<h3>${escapeHtml(e.name)}</h3><div class="table-wrap"><table class="work-table"><thead><tr><th>날짜/요일</th><th>시작</th><th>종료</th><th>시간</th><th>급여</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${x.date}<br>${days[dow(x.date)]}</td><td>${x.start}</td><td>${x.end}${asMins(x.end)<asMins(x.start)?'<br>+1일':''}</td><td>${timeText(minutes(x))}</td><td>${recordWage(x,e)}</td></tr>`).join('')||'<tr><td colspan="5">미지급 기록 없음</td></tr>'}</tbody></table></div>${weekly(e).filter(w=>w.pending&&w.allowance).map(w=>`<div class="statement-total">${w.date} 주간 · ${timeText(w.mins)}<br>주휴수당 <b>${won(w.allowance)}</b></div>`).join('')}<div class="statement-total">총 근무 시간 ${timeText(sum.mins)}<br>기본 급여 ${won(sum.wage-sum.allowance)}<br>${sum.allowance>0?`주휴수당 기준 시급 ${won(holidayRate(e))}<br>주휴수당 ${won(sum.allowance)}<br>`:''}<strong>총 급여 ${won(sum.wage)}</strong></div>`;
+        box.innerHTML=header('지급 명세서','미지급 근무 기준')+`<div class="slip"><h2>급여 지급 명세서</h2><p>알바 이름 : <b>${escapeHtml(e.name)}</b></p><table class="slip-table"><colgroup><col style="width:23%"><col style="width:8%"><col style="width:15%"><col style="width:15%"><col style="width:16%"><col style="width:23%"></colgroup><thead><tr><th>날짜</th><th>요일</th><th>근무 시작</th><th>근무 종료</th><th>근무 시간</th><th>금액</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${x.date}</td><td>${days[dow(x.date)]}</td><td>${x.start}</td><td>${x.end}${asMins(x.end)<=asMins(x.start)?'<br>익일':''}</td><td>${timeText(minutes(x))}</td><td>${recordWage(x,e)}</td></tr>`).join('')||'<tr><td colspan="6">미지급 기록 없음</td></tr>'}${sum.allowance>0?`<tr><td colspan="5">주휴수당</td><td>${won(sum.allowance)}</td></tr>`:''}</tbody><tfoot><tr><th colspan="4">총 금액</th><td>${timeText(sum.mins)}</td><td>${won(sum.wage)}</td></tr></tfoot></table></div><button type="button" class="primary-wide" data-action="shareSlip">갤러리에 저장 / 공유</button><button type="button" class="gray-wide" data-action="downloadSlip">PNG 이미지 다운로드</button><p class="subtle">아이폰: 공유 메뉴에서 이미지 저장을 선택하세요. 지원되지 않으면 아래 이미지를 길게 눌러 저장하세요.</p><div id="slipImage"></div>`;
+        prepareSlip(e,rows,sum);
+
       } else if(currentSheet==='backup'){
         box.innerHTML=header('데이터 백업 · 복원','근무 기록은 현재 브라우저에 저장됩니다. 휴대전화 변경이나 브라우저 데이터 삭제에 대비해 JSON 파일로 백업하세요.')+`<button type="button" class="primary-wide" data-action="export">↓ 전체 데이터 백업</button><div class="divider"></div><label class="field"><span>백업 파일 불러오기 (JSON)</span><input class="input" type="file" id="importFile" accept=".json,application/json" /></label><p class="subtle">※ 복원 시 현재 등록된 모든 알바와 근무 기록이 백업 내용으로 교체됩니다.</p><button class="gray-wide" type="button" data-action="import">백업 파일 복원</button>`;
       }
+    }
+    let slipFile=null, slipURL=null, slipGeneration=0;
+    function prepareSlip(e,rows,sum){
+      const generation=++slipGeneration;slipFile=null;if(slipURL){URL.revokeObjectURL(slipURL);slipURL=null}
+      const c=document.createElement('canvas'), W=1200, pad=60, rh=64, top=230;
+      const entries=rows.map(x=>[x.date,days[dow(x.date)],x.start,x.end+(asMins(x.end)<=asMins(x.start)?' (익일)':''),timeText(minutes(x)),recordWage(x,e)]);
+      if(!entries.length)entries.push(['미지급 기록 없음','','','','','']);
+      c.width=W;c.height=top+rh*(entries.length+2+(sum.allowance>0?1:0))+85;
+      const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,c.height);g.fillStyle='#17212d';g.textAlign='center';g.textBaseline='middle';g.font='bold 48px sans-serif';g.fillText('급여 지급 명세서',W/2,78);g.textAlign='left';g.font='30px sans-serif';g.fillText('알바 이름 : '+e.name,pad,160,W-2*pad);
+      const widths=[220,90,175,175,180,240];let y=top;
+      function cell(x,w,t,bg,bold=false){g.fillStyle=bg;g.fillRect(x,y,w,rh);g.strokeStyle='#9aa6b4';g.lineWidth=1.5;g.strokeRect(x,y,w,rh);g.fillStyle='#17212d';g.textAlign='center';g.font=(bold?'bold ':'')+'26px sans-serif';g.fillText(t,x+w/2,y+rh/2,w-12)}
+      function row(values,bg,bold=false){let x=pad;values.forEach((v,i)=>{cell(x,widths[i],v,bg,bold);x+=widths[i]});y+=rh}
+      row(['날짜','요일','근무시작시간','근무종료시간','근무시간','금액'],'#e9edf3',true);entries.forEach(v=>row(v,'#ffffff'));
+      if(sum.allowance>0){cell(pad,840,'주휴수당','#fff');cell(pad+840,240,won(sum.allowance),'#fff');y+=rh}
+      cell(pad,660,'총 금액','#e9edf3',true);cell(pad+660,180,timeText(sum.mins),'#e9edf3',true);cell(pad+840,240,won(sum.wage),'#e9edf3',true);
+      c.toBlob(blob=>{if(!blob||generation!==slipGeneration||currentSheet!=='statement')return;slipFile=new File([blob],`급여명세서_${e.name.replace(/[^가-힣a-zA-Z0-9_-]/g,'_')}_${today()}.png`,{type:'image/png'});slipURL=URL.createObjectURL(blob);const img=document.createElement('img');img.src=slipURL;img.alt='저장용 급여 지급 명세서';$('#slipImage')?.replaceChildren(img)},'image/png');
     }
     const dayField=(d,e)=>`<label class="field" id="day-${d}"><span>${days[d]}요일 시급</span><input class="input" type="number" min="1" max="10000000" name="day${d}" placeholder="기본 시급" value="${e.rates?.[d]||e.rate}"></label>`;
     function setError(message){const box=$('#formError');if(box)box.textContent=message;else showToast(message)}
@@ -189,6 +207,12 @@
         save();render();renderSheet();showToast(shift.paid?'지급 완료 처리했습니다.':'미지급으로 되돌렸습니다.');return;
       }
       const a=button.dataset.action;
+      if(a==='shareSlip'||a==='downloadSlip'){
+        if(!slipFile){showToast('이미지를 준비 중입니다. 잠시 후 다시 눌러 주세요.');return}
+        if(a==='shareSlip'&&navigator.canShare?.({files:[slipFile]})){try{await navigator.share({files:[slipFile]});return}catch(err){if(err.name==='AbortError')return}}
+        if(a==='shareSlip'){ $('#slipImage')?.scrollIntoView({behavior:'smooth'});showToast('이미지를 길게 눌러 저장하거나 PNG 다운로드를 이용하세요.');return}
+        const link=document.createElement('a');link.href=slipURL;link.download=slipFile.name;document.body.append(link);link.click();link.remove();return;
+      }
       if(a==='deleteAllShifts'){
         const e=employee();if(!e||!e.shifts.length)return;
         if(!confirm(`${e.name}님의 근무 기록 ${e.shifts.length}건을 모두 삭제할까요?\n지급 완료된 기록도 포함됩니다.\n삭제 후에는 되돌릴 수 없습니다.`))return;
